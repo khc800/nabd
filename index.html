@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>[hidden] { display: none !important }</style>
+<title>نبضك من الكاميرا</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&display=swap">
+<style>
+/* Layout: one column like a monitor: the trace and its number first, then the one thing to do, then the wrist check. */
+:root {
+  --bg: #e9e8e4; --card: #ffffff; --ink: #20242b; --soft: #5b616b; --line: #d3d2cc;
+  --blood: #c8202f; --beat: #ff6a2a; --go: #0b7d99; --go-ink: #ffffff; --warn: #9a3412;
+  --face: "Readex Pro", "Dubai", "Segoe UI", Tahoma, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171a1f; --card: #21262d; --ink: #f0efeb; --soft: #a9b0ba; --line: #38404a;
+  --blood: #ff5d68; --beat: #ff8a52; --go: #4cc3df; --go-ink: #0c1a1f; --warn: #ffb38a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #171a1f; --card: #21262d; --ink: #f0efeb; --soft: #a9b0ba; --line: #38404a;
+  --blood: #ff5d68; --beat: #ff8a52; --go: #4cc3df; --go-ink: #0c1a1f; --warn: #ffb38a; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 400 17px/1.75 var(--face); margin: 0 }
+main { max-width: 620px; margin-inline: auto; padding-block: 24px 48px; display: grid; gap: 24px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+main > * { min-width: 0 }
+h1 { font-size: 30px; line-height: 1.35; font-weight: 700; margin: 0; text-wrap: balance }
+h2 { font-size: 20px; font-weight: 700; margin: 0 0 8px }
+p { margin: 0 }
+.monitor { background: var(--card); border-radius: 18px; padding: 18px; display: grid; gap: 10px }
+.reading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px }
+.number { display: flex; align-items: baseline; gap: 10px }
+#bpm { font-size: 64px; line-height: 1; font-weight: 700; color: var(--blood); font-variant-numeric: tabular-nums }
+#bpm.example { color: var(--soft); opacity: .55 }
+.unit { color: var(--soft); font-size: 15px }
+#trace { width: 100%; height: 170px; display: block; border-top: 1px solid var(--line) }
+#eye { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--line) }
+#status { min-height: 1.75em; font-weight: 500 }
+#status[data-kind="bad"] { color: var(--warn) }
+.actions { display: grid; gap: 12px }
+button, .pick { font: 500 18px/1.4 var(--face); border-radius: 12px; padding: 14px 18px; border: 2px solid var(--go);
+  cursor: pointer; text-align: center; width: 100% }
+.main { background: var(--go); color: var(--go-ink) }
+.plain { background: transparent; color: var(--go) }
+.pick { position: relative; display: block; overflow: hidden }
+.pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0 }
+button:focus-visible, .pick:focus-within, .count input:focus-visible { outline: 3px solid var(--beat); outline-offset: 2px }
+ol { margin: 0; padding-inline-start: 1.4em; display: grid; gap: 8px }
+.count { display: flex; flex-wrap: wrap; gap: 12px; align-items: end }
+.count label { display: grid; gap: 4px; flex: 1 1 180px; min-width: 0 }
+.count input { font: 500 20px/1.3 var(--face); padding: 12px; border: 2px solid var(--line); border-radius: 12px;
+  background: var(--card); color: var(--ink); width: 100% }
+.count button { width: auto; flex: 0 1 auto }
+#match { margin-top: 12px; font-weight: 500 }
+.notes { display: grid; gap: 8px; color: var(--soft); font-size: 15px; border-top: 1px solid var(--line); padding-top: 16px }
+</style>
+</head>
+<body>
+<main dir="rtl" lang="ar">
+  <h1>ضع إصبعك على الكاميرا، وانظر إلى نبضك</h1>
+  <section class="monitor" aria-label="القياس">
+    <div class="reading">
+      <div class="number"><span id="bpm" class="example" dir="ltr">72</span><span class="unit">نبضة في الدقيقة</span></div>
+      <video id="eye" playsinline muted hidden aria-label="ما تراه الكاميرا"></video>
+    </div>
+    <canvas id="trace" role="img" aria-label="خط النبض"></canvas>
+    <p id="status" role="status">هذا مثال، لا نبضك. ابدأ لترى نبضك أنت.</p>
+  </section>
+  <section class="actions" aria-label="ابدأ">
+    <label class="pick main" for="clip">صوّر مقطعًا أو اختره<input id="clip" type="file" accept="video/*"></label>
+    <button id="live" class="plain" type="button" hidden>قِس مباشرة</button>
+  </section>
+  <section>
+    <h2>كيف تصوّر المقطع؟</h2>
+    <ol>
+      <li>افتح تصوير الفيديو، وشغّل الفلاش.</li>
+      <li>ضع إصبعك برفق حتى يغطي العدسة والفلاش معًا. إن سخن الفلاش فارفع إصبعك وأطفئه.</li>
+      <li>صوّر 30 ثانية من غير أن تتحرك، وعُدّ نبضات معصمك في الوقت نفسه.</li>
+    </ol>
+  </section>
+  <section id="check" hidden>
+    <h2>هل صدقت الكاميرا؟</h2>
+    <form id="count-form" class="count">
+      <label for="beats"><span id="count-label"></span><input id="beats" inputmode="numeric" type="number" min="1" max="999" required></label>
+      <button class="main" type="submit">قارن</button>
+    </form>
+    <p id="match" role="status"></p>
+  </section>
+  <div class="notes">
+    <p>المقطع يبقى في جهازك، ولا تُرسله هذه الصفحة إلى أي مكان.</p>
+    <p>هذه تجربة علمية، لا قياس طبي. لا تعتمد عليها في أمر يخص صحتك.</p>
+  </div>
+</main>
+<script>
+// Finds a heartbeat in the average colour of each video frame. No camera or page code here, so it can be tested.
+// analyse([{t (seconds), r, g, b (0-255)}, ...]) → {ok, bpm, confidence, beats, wave, times, channel} or {ok: false, reason}
+(() => {
+  const FS = 30;                        // samples per second after evening out the timing
+  const MIN_SECONDS = 8;
+  const MAX_GAP = 0.5;                  // seconds without a frame
+  const BPM_MIN = 40, BPM_MAX = 200;
+  const DRIFT_WINDOW = 1.6, SMOOTH_WINDOW = 0.14; // seconds: slower changes and faster flicker are removed
+  const MIN_CONFIDENCE = 0.5;           // how alike the wave is to itself one beat later (1 = identical)
+  const FIRST_PEAK_SHARE = 0.85;        // the shortest repeat almost as good as the best one is the beat
+  // Every other dip is compared: how many times larger the difference is than chance would give.
+  const ALTERNATES = 5, MAYBE_ALTERNATES = 3;
+  const HALVES_AGREE = 0.08;            // the two halves of the recording must give the same rate within 8%
+  const MIN_SWING = 0.3;                // smallest believable pulse, in brightness steps (video rounding alone wobbles by 0.06)
+  const CLIPPED = 250, DARK = 40;
+  const REASON = { SHORT: "short", NO_FINGER: "no-finger", DARK: "dark", GAP: "gap", UNCLEAR: "unclear" };
+
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+
+  function resample(times, values) {
+    const n = Math.floor((times.at(-1) - times[0]) * FS) + 1, out = new Array(n);
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const t = times[0] + i / FS;
+      while (j < times.length - 2 && times[j + 1] < t) j++;
+      const f = (t - times[j]) / (times[j + 1] - times[j]);
+      out[i] = values[j] + f * (values[j + 1] - values[j]);
+    }
+    return out;
+  }
+
+  /** Centred moving average; near the ends the window shrinks evenly, so nothing shifts in time. */
+  function movingAverage(x, seconds) {
+    const half = Math.round((seconds * FS) / 2), sum = [0];
+    x.forEach((v, i) => sum.push(sum[i] + v));
+    return x.map((_, i) => {
+      const h = Math.min(half, i, x.length - 1 - i);
+      return (sum[i + h + 1] - sum[i - h]) / (2 * h + 1);
+    });
+  }
+
+  function clean(x) {
+    const slow = movingAverage(x, DRIFT_WINDOW);
+    return movingAverage(x.map((v, i) => v - slow[i]), SMOOTH_WINDOW);
+  }
+
+  /** Correlation of the wave with itself `lag` samples later. */
+  function similarity(y, lag) {
+    const n = y.length - lag, ma = mean(y.slice(0, n)), mb = mean(y.slice(lag));
+    let ab = 0, aa = 0, bb = 0;
+    for (let i = 0; i < n; i++) {
+      const a = y[i] - ma, b = y[i + lag] - mb;
+      ab += a * b; aa += a * a; bb += b * b;
+    }
+    return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
+  }
+
+  /** A strong second bump makes half a beat look like a whole one, but then deep and shallow dips take turns. */
+  function alternation(depths) {
+    const [a, b] = [0, 1].map((odd) => depths.filter((_, i) => i % 2 === odd));
+    if (Math.min(a.length, b.length) < 3) return 0;
+    const spread = (x) => x.reduce((s, v) => s + (v - mean(x)) ** 2, 0) / (x.length - 1) / x.length;
+    return Math.abs(mean(a) - mean(b)) / (Math.sqrt(spread(a) + spread(b)) || 1e-9);
+  }
+
+  function rate(y) {
+    const lo = Math.floor((60 * FS) / BPM_MAX), hi = Math.min(Math.ceil((60 * FS) / BPM_MIN), Math.floor(y.length / 2));
+    const s = new Map();
+    for (let k = lo - 1; k <= hi + 1; k++) s.set(k, similarity(y, k));
+    const peaks = [];
+    for (let k = lo; k <= hi; k++) if (s.get(k) > s.get(k - 1) && s.get(k) >= s.get(k + 1)) peaks.push(k);
+    if (!peaks.length) return null;
+    const best = Math.max(...peaks.map((k) => s.get(k)));
+    const shortest = peaks.find((p) => s.get(p) >= FIRST_PEAK_SHARE * best);
+    const twice = peaks.find((p) => Math.abs(p - 2 * shortest) <= 2);
+    const uneven = alternation(dips(y, shortest).map((i) => y[i]));
+    if (uneven > MAYBE_ALTERNATES && !(uneven > ALTERNATES && twice)) return null;   // cannot tell a beat from half a beat
+    const k = uneven > ALTERNATES ? twice : shortest;
+    const a = s.get(k - 1), b = s.get(k), c = s.get(k + 1), bend = a - 2 * b + c;
+    const lag = k + (bend ? (0.5 * (a - c)) / bend : 0);
+    return { bpm: (60 * FS) / lag, lag, confidence: b };
+  }
+
+  /** The lowest point of each beat: at least 0.6 of a beat apart, deepest first. */
+  function dips(y, lag) {
+    const reach = Math.round(0.6 * lag), depth = -0.35 * Math.sqrt(mean(y.map((v) => v * v)));
+    return y.flatMap((v, i) => {
+      if (v > depth) return [];
+      const from = Math.max(0, i - reach), around = y.slice(from, i + reach + 1);
+      return around.indexOf(Math.min(...around)) === i - from ? [i] : [];
+    });
+  }
+
+  function problem(samples) {
+    if (samples.length < 2 || samples.at(-1).t - samples[0].t < MIN_SECONDS) return REASON.SHORT;
+    const r = mean(samples.map((s) => s.r)), g = mean(samples.map((s) => s.g)), b = mean(samples.map((s) => s.b));
+    if (r < DARK) return REASON.DARK;
+    if (r < 1.5 * g || r < 1.5 * b) return REASON.NO_FINGER;
+    if (samples.some((s, i) => i && s.t - samples[i - 1].t > MAX_GAP)) return REASON.GAP;
+    return null;
+  }
+
+  function analyse(input) {
+    const samples = input.filter((s) => [s.t, s.r, s.g, s.b].every(Number.isFinite))
+      .reduce((kept, s) => (!kept.length || s.t > kept.at(-1).t ? (kept.push(s), kept) : kept), []);
+    const reason = problem(samples);
+    if (reason) return { ok: false, reason };
+    const channel = mean(samples.map((s) => s.r)) >= CLIPPED ? "g" : "r";
+    const x = resample(samples.map((s) => s.t), samples.map((s) => s[channel]));
+    const y = clean(x), found = rate(y), start = samples[0].t;
+    const wave = { wave: y, times: y.map((_, i) => start + i / FS), channel };
+    const swing = Math.sqrt(mean(y.map((v) => v * v)));
+    if (!found || found.confidence < MIN_CONFIDENCE || swing < MIN_SWING) return { ok: false, reason: REASON.UNCLEAR, ...wave };
+    const mid = Math.floor(y.length / 2), halves = [rate(y.slice(0, mid)), rate(y.slice(mid))];
+    const agree = halves.every((h) => h && Math.abs(h.bpm / found.bpm - 1) <= HALVES_AGREE);
+    if (!agree) return { ok: false, reason: REASON.UNCLEAR, ...wave };
+    const beats = dips(y, found.lag).map((i) => start + i / FS);
+    return { ok: true, bpm: found.bpm, confidence: found.confidence, beats, ...wave };
+  }
+
+  globalThis.Pulse = { analyse, REASON, MIN_SECONDS };
+})();
+</script>
+<script>
+// The page: feeds frames (from a filmed clip, or live where the browser allows it) to Pulse.analyse and draws the result.
+(() => {
+  const { analyse, REASON } = globalThis.Pulse;
+  const SETTLE = 5, MEASURE = 30, CLIP_MAX = 60; // seconds
+  const SHOWN = 10;                              // seconds of trace on screen
+  const REFRESH = 0.5;                           // seconds between readings
+  const MISSED = 0.15;                           // seconds between frames: a longer gap means the player skipped some
+  const STEP = 1 / 20, SEEK_LIMIT = 3000;        // reading step by step: seconds per step, milliseconds to wait for one
+  const MISCOUNT = 1.5;                          // beats: an easy slip when counting at the wrist
+  const $ = (id) => document.getElementById(id);
+  const eye = $("eye"), trace = $("trace"), small = document.createElement("canvas");
+  small.width = 48;
+  small.height = 32;
+  const pen = small.getContext("2d", { willReadFrequently: true });
+
+  const WHY = {
+    [REASON.SHORT]: "المقطع قصير. صوّر 10 ثوانٍ على الأقل، و30 ثانية أفضل.",
+    [REASON.NO_FINGER]: "لا أرى إصبعًا على العدسة. غطِّها كلها بإصبعك.",
+    [REASON.DARK]: "الصورة معتمة. شغّل الفلاش، أو جرّب قرب ضوء قوي.",
+    [REASON.GAP]: "انقطعت الصورة لحظة. حاول مرة أخرى.",
+    [REASON.UNCLEAR]: "النبض غير واضح. خفّف ضغط إصبعك، ودفّئ يدك، ولا تتحرك، ثم حاول مرة أخرى.",
+  };
+
+  let run = 0; // a new measurement makes the older one stop
+  let stream = null, shown = null, last = null;
+
+  function say(text, bad = false) {
+    $("status").setAttribute("aria-live", "polite");
+    $("status").textContent = text;
+    $("status").dataset.kind = bad ? "bad" : "";
+  }
+
+  /** Counting down or reading: shown, but not announced by a screen reader twice a second. */
+  function progress(text, bad = false) {
+    $("status").setAttribute("aria-live", "off");
+    $("status").textContent = text;
+    $("status").dataset.kind = bad ? "bad" : "";
+  }
+
+  function number(bpm) {
+    $("bpm").textContent = bpm ? String(Math.round(bpm)) : "–";
+  }
+
+  function draw(res) {
+    shown = res;
+    const w = trace.clientWidth, h = trace.clientHeight, dpr = devicePixelRatio || 1, c = trace.getContext("2d");
+    trace.width = w * dpr;
+    trace.height = h * dpr;
+    c.scale(dpr, dpr);
+    if (!res?.wave?.length) return;
+    const css = getComputedStyle(document.documentElement), end = res.times.at(-1);
+    const from = Math.max(res.times[0], end - SHOWN), first = res.times.findIndex((t) => t >= from);
+    const y = res.wave.slice(first), t = res.times.slice(first), top = Math.max(...y), low = Math.min(...y);
+    const X = (s) => 8 + ((s - from) / (end - from || 1)) * (w - 16);
+    const Y = (v) => 16 + ((top - v) / (top - low || 1)) * (h - 32);
+    c.lineWidth = 3;
+    c.lineJoin = "round";
+    c.strokeStyle = css.getPropertyValue("--blood");
+    c.beginPath();
+    y.forEach((v, i) => (i ? c.lineTo(X(t[i]), Y(v)) : c.moveTo(X(t[i]), Y(v))));
+    c.stroke();
+    c.fillStyle = css.getPropertyValue("--beat");
+    (res.beats || []).filter((b) => b >= from).forEach((b) => {
+      const i = t.findIndex((s) => s >= b - 1e-6);
+      if (i < 0) return;
+      c.beginPath();
+      c.arc(X(t[i]), Y(y[i]), 5, 0, 2 * Math.PI);
+      c.fill();
+    });
+  }
+
+  function example() {
+    const bump = (p, at) => Math.exp(-0.5 * ((p - at) / 0.09) ** 2);
+    const samples = Array.from({ length: 360 }, (_, i) => {
+      const p = ((i / 30) * (72 / 60)) % 1;
+      return { t: i / 30, r: 185 - 9 * bump(p, 0.3) - 2.5 * bump(p, 0.72), g: 10, b: 34 };
+    });
+    draw(analyse(samples));
+    number(72);
+  }
+
+  function colour() {
+    pen.drawImage(eye, 0, 0, small.width, small.height);
+    const d = pen.getImageData(0, 0, small.width, small.height).data, n = d.length / 4;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      r += d[i];
+      g += d[i + 1];
+      b += d[i + 2];
+    }
+    return { r: r / n, g: g / n, b: b / n };
+  }
+
+  /** Calls onFrame(seconds in the clip, clock in milliseconds) for every new frame of `eye` until it returns false. */
+  function everyFrame(onFrame) {
+    if (eye.requestVideoFrameCallback) {
+      const step = (now, meta) => {
+        if (onFrame(meta.mediaTime, meta.captureTime ?? now) !== false) eye.requestVideoFrameCallback(step);
+      };
+      eye.requestVideoFrameCallback(step);
+      return;
+    }
+    let before = -1;
+    const step = (now) => {
+      const t = eye.currentTime;
+      if (t !== before) {
+        before = t;
+        if (onFrame(t, now) === false) return;
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function release() {
+    eye.onerror = null;
+    eye.onended = null;
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    eye.pause();
+    eye.srcObject = null;
+    if (eye.src) {
+      URL.revokeObjectURL(eye.src);
+      eye.removeAttribute("src");
+      eye.load();
+    }
+    eye.hidden = true;
+    $("live").textContent = "قِس مباشرة";
+  }
+
+  function begin(text) {
+    run += 1;
+    release();
+    last = null;
+    $("bpm").classList.remove("example");
+    $("check").hidden = true;
+    $("match").textContent = "";
+    number(null);
+    draw(null);
+    say(text);
+    eye.hidden = false;
+    return run;
+  }
+
+  function fail(text) {
+    run += 1;
+    release();
+    number(null);
+    say(text, true);
+  }
+
+  const secondsText = (n) => (n <= 10 ? `${n} ثوانٍ` : `${n} ثانية`);
+
+  function finish(samples) {
+    run += 1;
+    release();
+    const res = analyse(samples);
+    draw(res);
+    if (!res.ok) {
+      number(null);
+      say(WHY[res.reason], true);
+      return;
+    }
+    const seconds = samples.at(-1).t - samples[0].t;
+    last = { bpm: res.bpm, seconds };
+    number(res.bpm);
+    say(`نبضك ${Math.round(res.bpm)} في الدقيقة. كل نقطة برتقالية نبضة.`);
+    $("count-label").textContent = `كم نبضة عددت في معصمك خلال ${secondsText(Math.round(seconds))}؟`;
+    $("beats").value = "";
+    $("check").hidden = false;
+  }
+
+  function seek(t) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("seek timed out")), SEEK_LIMIT);
+      eye.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
+      eye.currentTime = t;
+    });
+  }
+
+  /** Slower than playing, but misses nothing: for a phone too slow to show every frame. */
+  async function readStepByStep(mine, end) {
+    const samples = [];
+    for (let t = 0; t < end && mine === run; t += STEP) {
+      await seek(t);
+      if (mine !== run) return null;
+      samples.push({ t: eye.currentTime, ...colour() });
+      if (samples.length % 20 === 0) progress(`أقرأ المقطع مرة ثانية: ${Math.round(t)} ث`);
+    }
+    return samples;
+  }
+
+  async function measureClip(file) {
+    const mine = begin("أقرأ المقطع"), samples = [];
+    let refreshed = 0, closing = false;
+    const done = async () => {
+      if (mine !== run || closing) return;
+      closing = true;
+      eye.pause();
+      const skipped = samples.some((s, i) => i && s.t - samples[i - 1].t > MISSED);
+      if (!skipped) return finish(samples);
+      try {
+        const all = await readStepByStep(mine, samples.at(-1).t);
+        if (mine === run && all) finish(all);
+      } catch (e) {
+        if (mine === run) fail("لم أستطع قراءة هذا المقطع. جرّب تصويره من جديد.");
+      }
+    };
+    eye.onerror = () => {
+      if (mine === run) fail("لم أستطع فتح هذا المقطع. جرّب تصويره من جديد.");
+    };
+    eye.onended = done;
+    eye.src = URL.createObjectURL(file);
+    everyFrame((t) => {
+      if (mine !== run || closing) return false;
+      samples.push({ t, ...colour() });
+      if (t - refreshed >= REFRESH) {
+        refreshed = t;
+        draw(analyse(samples.filter((s) => s.t > t - SHOWN)));
+        progress(`أقرأ المقطع: ${Math.round(t)} ث`);
+      }
+      if (t < CLIP_MAX) return true;
+      done();
+      return false;
+    });
+    try {
+      await eye.play();
+    } catch (e) {
+      if (mine === run) fail("لم أستطع تشغيل هذا المقطع. جرّب تصويره من جديد.");
+    }
+  }
+
+  async function torchOn(source) {
+    const track = source.getVideoTracks()[0];
+    if (!track?.getCapabilities?.().torch) return false;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: true }] });
+      return true;
+    } catch (e) {
+      return false; // the page then asks for a strong light instead
+    }
+  }
+
+  async function openCamera() {
+    const video = { facingMode: "environment", width: { ideal: 640 }, frameRate: { ideal: 30 } };
+    return navigator.mediaDevices.getUserMedia({ audio: false, video });
+  }
+
+  function liveMessage(t, res, lit) {
+    if (t < SETTLE) {
+      const light = lit ? "" : " لم يعمل الفلاش من المتصفح، فاقترب من ضوء قوي.";
+      return [`ضع إصبعك على العدسة. يبدأ العدّ بعد ${Math.ceil(SETTLE - t)} ث.${light}`, false];
+    }
+    if (!res.ok && res.reason !== REASON.SHORT) return [WHY[res.reason], true];
+    return [`عُدّ نبضات معصمك الآن. بقي ${Math.ceil(SETTLE + MEASURE - t)} ث.`, false];
+  }
+
+  async function measureLive() {
+    const mine = begin("اسمح للصفحة باستعمال الكاميرا.");
+    let got, lit;
+    try {
+      got = await openCamera();
+      if (mine === run && document.hidden) fail("توقف القياس لأنك غادرت الصفحة.");
+      if (mine !== run) {
+        got.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = got;
+      eye.srcObject = got;
+      $("live").textContent = "أوقف القياس";
+      await eye.play();
+      lit = await torchOn(got);
+    } catch (e) {
+      if (mine !== run) return;
+      fail(e.name === "NotAllowedError" ? "لم تُفتح الكاميرا لأن الإذن مرفوض. صوّر مقطعًا بدلًا من ذلك."
+        : "لم أستطع فتح الكاميرا. صوّر مقطعًا بدلًا من ذلك.");
+      return;
+    }
+    if (mine !== run) return;
+    const samples = [];
+    let refreshed = -1, clock0 = null;
+    everyFrame((_, now) => {
+      if (mine !== run) return false;
+      clock0 ??= now;
+      const t = (now - clock0) / 1000;
+      samples.push({ t, ...colour() });
+      if (t >= SETTLE + MEASURE) {
+        finish(samples.filter((s) => s.t >= SETTLE));
+        return false;
+      }
+      if (t - refreshed < REFRESH) return true;
+      refreshed = t;
+      const res = analyse(samples.filter((s) => s.t > t - SHOWN));
+      draw(res);
+      number(res.ok ? res.bpm : null);
+      progress(...liveMessage(t, res, lit));
+      return true;
+    });
+  }
+
+  function compare(event) {
+    event.preventDefault();
+    const beats = Number($("beats").value);
+    if (!last || !Number.isFinite(beats) || beats <= 0) return;
+    const wrist = Math.round((beats * 60) / last.seconds), camera = Math.round(last.bpm), gap = Math.abs(wrist - camera);
+    const verdict = gap <= (MISCOUNT * 60) / last.seconds ? "العددان متقاربان." : "العددان مختلفان. أعد التجربة، وعُدّ من أول المقطع إلى آخره.";
+    $("match").textContent = `معصمك: ${wrist} في الدقيقة. الكاميرا: ${camera}. الفرق: ${gap}. ${verdict}`;
+  }
+
+  function liveAllowed() {
+    if (!navigator.mediaDevices?.getUserMedia) return false;
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    return policy?.allowsFeature ? policy.allowsFeature("camera") : window.self === window.top;
+  }
+
+  $("clip").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (file) measureClip(file);
+    e.target.value = ""; // so the same clip can be chosen again
+  });
+  $("live").addEventListener("click", () => (stream ? fail("أوقفت القياس.") : measureLive()));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && stream) fail("توقف القياس لأنك غادرت الصفحة.");
+  });
+  addEventListener("pagehide", release);
+  addEventListener("resize", () => draw(shown));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw(shown));
+  $("count-form").addEventListener("submit", compare);
+  $("live").hidden = !liveAllowed();
+  example();
+})();
+</script>
+</body>
+</html>
