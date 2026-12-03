@@ -73,8 +73,8 @@ ol { margin: 0; padding-inline-start: 1.4em; display: grid; gap: 8px }
   <section>
     <h2>كيف تصوّر المقطع؟</h2>
     <ol>
-      <li>افتح تصوير الفيديو، وشغّل الفلاش.</li>
-      <li>ضع إصبعك برفق حتى يغطي العدسة والفلاش معًا. إن سخن الفلاش فارفع إصبعك وأطفئه.</li>
+      <li>افتح تصوير الفيديو، وشغّل الكشّاف.</li>
+      <li>ضع إصبعك برفق حتى يغطي العدسة والكشّاف معًا. إن سخن الكشّاف فارفع إصبعك وأطفئه.</li>
       <li>صوّر 30 ثانية من غير أن تتحرك، وعُدّ نبضات معصمك في الوقت نفسه.</li>
     </ol>
   </section>
@@ -234,7 +234,7 @@ ol { margin: 0; padding-inline-start: 1.4em; display: grid; gap: 8px }
   const WHY = {
     [REASON.SHORT]: "المقطع قصير. صوّر 10 ثوانٍ على الأقل، و30 ثانية أفضل.",
     [REASON.NO_FINGER]: "لا أرى إصبعًا على العدسة. غطِّها كلها بإصبعك.",
-    [REASON.DARK]: "الصورة معتمة. شغّل الفلاش، أو جرّب قرب ضوء قوي.",
+    [REASON.DARK]: "الصورة معتمة. شغّل الكشّاف، أو جرّب قرب ضوء قوي.",
     [REASON.GAP]: "انقطعت الصورة لحظة. حاول مرة أخرى.",
     [REASON.UNCLEAR]: "النبض غير واضح. خفّف ضغط إصبعك، ودفّئ يدك، ولا تتحرك، ثم حاول مرة أخرى.",
   };
@@ -466,7 +466,7 @@ ol { margin: 0; padding-inline-start: 1.4em; display: grid; gap: 8px }
 
   function liveMessage(t, res, lit) {
     if (t < SETTLE) {
-      const light = lit ? "" : " لم يعمل الفلاش من المتصفح، فاقترب من ضوء قوي.";
+      const light = lit ? "" : " لم يعمل الكشّاف من المتصفح، فاقترب من ضوء قوي.";
       return [`ضع إصبعك على العدسة. يبدأ العدّ بعد ${Math.ceil(SETTLE - t)} ث.${light}`, false];
     }
     if (!res.ok && res.reason !== REASON.SHORT) return [WHY[res.reason], true];
